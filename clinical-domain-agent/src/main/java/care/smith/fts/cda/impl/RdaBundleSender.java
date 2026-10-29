@@ -1,5 +1,7 @@
 package care.smith.fts.cda.impl;
 
+import static care.smith.fts.util.LogUtil.errorType;
+import static care.smith.fts.util.LogUtil.traceException;
 import static care.smith.fts.util.fhir.FhirUtils.resourceStream;
 import static care.smith.fts.util.fhir.FhirUtils.toBundle;
 import static java.util.Objects.requireNonNull;
@@ -68,7 +70,10 @@ final class RdaBundleSender implements BundleSender {
         .toBodilessEntity()
         .flatMap(this::processOrWaitForRDACompleted)
         .retryWhen(retryStrategy.forRequest("sendBundleToRda"))
-        .doOnError(e -> log.error("Unable to send Bundle to RDA: {}", e.getMessage()));
+        .doOnError(e -> {
+          log.error("Unable to send Bundle to RDA: {}", errorType(e));
+          traceException(log, e);
+        });
   }
 
   private Mono<ResponseEntity<Void>> processOrWaitForRDACompleted(ResponseEntity<Void> response) {
