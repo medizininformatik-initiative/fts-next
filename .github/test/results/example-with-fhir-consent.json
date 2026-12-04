@@ -6,7 +6,7 @@
     "Patient": 10,
     "Encounter": 174,
     "Observation": 2408,
-    "Condition": 635,
+    "Condition": 152,
     "DiagnosticReport": 130,
     "Medication": 0,
     "MedicationAdministration": 0
