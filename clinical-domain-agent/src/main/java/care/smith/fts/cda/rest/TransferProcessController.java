@@ -146,7 +146,7 @@ public class TransferProcessController {
                           name = "Transfer process status",
                           value =
 """
-{"processId":"ChlblQ","phase":"RUNNING","createdAt":"2024-12-16T10:29:37.186+01:00","finishedAt":null,"totalPatients":100,"totalBundles":53,"deidentifiedBundles":32,"sentBundles":0,"skippedBundles":0,"excludedPatients":0}
+{"processId":"ChlblQ","phase":"RUNNING","createdAt":"2024-12-16T10:29:37.186+01:00","finishedAt":null,"totalPatients":100,"totalBundles":53,"deidentifiedBundles":32,"sentBundles":0,"skippedBundles":0,"excludedPatients":0,"error":null}
 """)
                     })),
         @ApiResponse(responseCode = "404", description = "The project could not be found")
@@ -182,7 +182,7 @@ public class TransferProcessController {
                           name = "Failed patients",
                           value =
 """
-[{"patientIdentifier":"patient-001","step":"SELECT_DATA","errorMessage":"Connection refused"},\
+[{"patientIdentifier":"patient-001","step":"SELECT_DATA","errorMessage":"Retries exhausted: 3/3; caused by: finishConnect(..) failed with error(-111): Connection refused: hds/10.0.0.12:8080"},\
 {"patientIdentifier":"patient-042","step":"DEIDENTIFY","errorMessage":"Cannot deidentify bundle"}]
 """)
                     })),
@@ -213,8 +213,8 @@ public class TransferProcessController {
                           value =
 """
 [
-  {"processId":"8R9JGu","phase":"COMPLETED","createdAt":"2024-12-16T10:28:50.772+01:00","finishedAt":"2024-12-16T10:29:31.776+01:00","totalPatients":100,"totalBundles":119,"deidentifiedBundles":118,"sentBundles":118,"skippedBundles":0,"excludedPatients":0},
-  {"processId":"ChlblQ","phase":"RUNNING","createdAt":"2024-12-16T10:29:37.186+01:00","finishedAt":null,"totalPatients":100,"totalBundles":53,"deidentifiedBundles":32,"sentBundles":0,"skippedBundles":0,"excludedPatients":0}
+  {"processId":"8R9JGu","phase":"COMPLETED","createdAt":"2024-12-16T10:28:50.772+01:00","finishedAt":"2024-12-16T10:29:31.776+01:00","totalPatients":100,"totalBundles":119,"deidentifiedBundles":118,"sentBundles":118,"skippedBundles":0,"excludedPatients":0,"error":null},
+  {"processId":"ChlblQ","phase":"RUNNING","createdAt":"2024-12-16T10:29:37.186+01:00","finishedAt":null,"totalPatients":100,"totalBundles":53,"deidentifiedBundles":32,"sentBundles":0,"skippedBundles":0,"excludedPatients":0,"error":null}
 ]
 """)
                     })),

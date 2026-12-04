@@ -44,7 +44,7 @@ public interface TransferProcessRunner {
    *
    * @param patientIdentifier the patient identifier value
    * @param step the transfer step at which the failure occurred
-   * @param errorMessage human-readable error message
+   * @param errorMessage messages of the error and its causes
    */
   record PatientError(String patientIdentifier, Step step, String errorMessage) {}
 }

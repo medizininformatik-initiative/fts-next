@@ -1,5 +1,8 @@
 package care.smith.fts.cda.impl;
 
+import static care.smith.fts.test.LogRecorder.messages;
+import static care.smith.fts.test.LogRecorder.recordLog;
+import static care.smith.fts.test.LogRecorder.stackTraces;
 import static care.smith.fts.test.MockServerUtil.FIRST;
 import static care.smith.fts.test.MockServerUtil.REST;
 import static care.smith.fts.test.MockServerUtil.accepted;
@@ -29,6 +32,7 @@ import care.smith.fts.util.BackpressureRetryStrategy;
 import care.smith.fts.util.DefaultRetryStrategy;
 import care.smith.fts.util.WebClientFactory;
 import care.smith.fts.util.error.TransferProcessException;
+import ch.qos.logback.classic.Level;
 import com.github.tomakehurst.wiremock.client.MappingBuilder;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
@@ -112,6 +116,25 @@ class RdaBundleSenderIT extends AbstractConnectionScenarioIT {
     create(bundleSender.send(new TransportBundle(new Bundle(), "transferId")))
         .expectError(WebClientResponseException.class)
         .verify();
+  }
+
+  @Test
+  void errorIsLoggedByTypeWithStackTraceAtTrace() {
+    wireMock.register(rdaRequest().willReturn(WireMock.badRequest()));
+
+    var events =
+        recordLog(
+            RdaBundleSender.class,
+            Level.TRACE,
+            () ->
+                create(bundleSender.send(new TransportBundle(new Bundle(), "transferId")))
+                    .expectError()
+                    .verify());
+
+    assertThat(messages(events))
+        .contains("Unable to send Bundle to RDA: BadRequest")
+        .noneMatch(m -> m.contains("Bad Request from POST"));
+    assertThat(stackTraces(events)).anyMatch(m -> m.contains("Bad Request from POST"));
   }
 
   @Test
