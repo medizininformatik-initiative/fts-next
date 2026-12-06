@@ -4,6 +4,7 @@ import static care.smith.fts.test.MockServerUtil.APPLICATION_FHIR_JSON;
 import static care.smith.fts.test.MockServerUtil.clientConfig;
 import static care.smith.fts.test.MockServerUtil.fhirResponse;
 import static care.smith.fts.util.MediaTypes.APPLICATION_FHIR_JSON_VALUE;
+import static care.smith.fts.util.fhir.FhirUtils.toBundle;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.google.common.net.HttpHeaders.ACCEPT;
@@ -28,9 +29,15 @@ import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.List;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.DateTimeType;
 import org.hl7.fhir.r4.model.IdType;
+import org.hl7.fhir.r4.model.Observation;
+import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.Resource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -140,7 +147,9 @@ class EverythingDataSelectorIT extends AbstractConnectionScenarioIT {
 
   @Test
   void selectionSucceeds() {
-    wireMock.register(fhirStoreRequestWithConsent().willReturn(fhirResponse(new Bundle())));
+    wireMock.register(
+        fhirStoreRequestWithConsent()
+            .willReturn(fhirResponse(bundleOf(new Patient().setActive(true)))));
 
     create(dataSelector.select(consentedPatient)).expectNextCount(1).verifyComplete();
   }
@@ -155,19 +164,89 @@ class EverythingDataSelectorIT extends AbstractConnectionScenarioIT {
         get("/Patient/%s/$everything?_count=%s&start=%s"
                 .formatted(PATIENT_IDENTIFIER, PAGE_SIZE, formatDate(start)))
             .withHeader(ACCEPT, equalTo(APPLICATION_FHIR_JSON))
-            .willReturn(fhirResponse(new Bundle())));
+            .willReturn(fhirResponse(bundleOf(new Patient().setActive(true)))));
 
     create(dataSelector.select(patient)).expectNextCount(1).verifyComplete();
   }
 
+  private static Observation observationAt(String id, String date) {
+    var observation = new Observation().setEffective(new DateTimeType(date));
+    observation.setId(id);
+    return observation;
+  }
+
+  private static Bundle bundleOf(Resource... resources) {
+    return Stream.of(resources).collect(toBundle());
+  }
+
+  private static ConsentedPatient patientConsentedIn2020() {
+    var consentedPolicies = new ConsentedPolicies();
+    consentedPolicies.put("pol", Period.parse("2020-01-01", "2020-12-31"));
+    return new ConsentedPatient(PATIENT_IDENTIFIER, "system", consentedPolicies);
+  }
+
+  private static List<String> resourceIds(ConsentedPatientBundle bundle) {
+    return bundle.bundle().getEntry().stream()
+        .map(e -> e.getResource().getIdElement().getIdPart())
+        .toList();
+  }
+
   @Test
-  void selectionFollowsPagination() {
-    var firstBundle = new Bundle();
+  void resourceOutsideConsentIsNotSelected() {
+    var patient = patientConsentedIn2020();
+    consentedPatient = patient;
+    var inside = observationAt("inside", "2020-06-01");
+    var outside = observationAt("outside", "2022-06-01");
+    wireMock.register(
+        fhirStoreRequestWithConsent().willReturn(fhirResponse(bundleOf(inside, outside))));
+
+    create(dataSelector.select(patient))
+        .assertNext(b -> assertThat(resourceIds(b)).containsExactly("inside"))
+        .verifyComplete();
+  }
+
+  @Test
+  void resourceOutsideConsentIsSelectedIfConsentIsIgnored() {
+    var common = new DataSelector.Config(true);
+    var ignoringSelector =
+        new EverythingDataSelector(
+            common, client, pidResolver, new DefaultRetryStrategy(meterRegistry), PAGE_SIZE);
+    var inside = observationAt("inside", "2020-06-01");
+    var outside = observationAt("outside", "2022-06-01");
+    wireMock.register(
+        fhirStoreRequestWithoutConsent().willReturn(fhirResponse(bundleOf(inside, outside))));
+
+    create(ignoringSelector.select(patientConsentedIn2020()))
+        .assertNext(b -> assertThat(resourceIds(b)).containsExactly("inside", "outside"))
+        .verifyComplete();
+  }
+
+  @Test
+  void pagesWithoutCoveredResourcesAreNotSelected() {
+    var patient = patientConsentedIn2020();
+    consentedPatient = patient;
+    var firstBundle = bundleOf(observationAt("inside", "2020-06-01"));
     firstBundle
         .addLink()
         .setRelation("next")
         .setUrl("http://localhost:" + wireMockRuntime.getHttpPort() + "/page2");
-    var secondBundle = new Bundle();
+    var secondBundle = bundleOf(observationAt("outside", "2022-06-01"));
+    wireMock.register(fhirStoreRequestWithConsent().willReturn(fhirResponse(firstBundle)));
+    wireMock.register(get("/page2").willReturn(fhirResponse(secondBundle)));
+
+    create(dataSelector.select(patient))
+        .assertNext(b -> assertThat(resourceIds(b)).containsExactly("inside"))
+        .verifyComplete();
+  }
+
+  @Test
+  void selectionFollowsPagination() {
+    var firstBundle = bundleOf(new Patient().setActive(true));
+    firstBundle
+        .addLink()
+        .setRelation("next")
+        .setUrl("http://localhost:" + wireMockRuntime.getHttpPort() + "/page2");
+    var secondBundle = bundleOf(new Patient().setActive(true));
 
     wireMock.register(fhirStoreRequestWithConsent().willReturn(fhirResponse(firstBundle)));
     wireMock.register(get("/page2").willReturn(fhirResponse(secondBundle)));
