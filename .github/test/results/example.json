@@ -5,11 +5,11 @@
   "count": {
     "total": 21,
     "Patient": 100,
-    "Encounter": 760,
-    "Observation": 7855,
-    "Condition": 4675,
-    "DiagnosticReport": 499,
+    "Encounter": 758,
+    "Observation": 7811,
+    "Condition": 332,
+    "DiagnosticReport": 496,
     "Medication": 0,
-    "MedicationAdministration": 169
+    "MedicationAdministration": 11
   }
 }

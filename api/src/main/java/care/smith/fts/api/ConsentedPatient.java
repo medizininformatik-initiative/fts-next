@@ -120,6 +120,24 @@ public record ConsentedPatient(
       return period.end().map(period.start()::isBefore).orElse(true);
     }
 
+    /**
+     * Whether the interval lies in consented time for every policy. Per policy, one single period
+     * must contain the whole interval, bounds included. Adjacent periods are not merged.
+     *
+     * @param interval the interval to check
+     * @return {@code true} if every policy has a period containing the interval
+     */
+    public boolean covers(Period interval) {
+      return !policies.isEmpty()
+          && policies.asMap().values().stream()
+              .allMatch(periods -> periods.stream().anyMatch(p -> contains(p, interval)));
+    }
+
+    private static boolean contains(Period period, Period interval) {
+      return TIME_LINE_ORDER.compare(period.start(), interval.start()) <= 0
+          && OPEN_END_LAST.compare(interval.end(), period.end()) <= 0;
+    }
+
     public Boolean hasPolicy(String policy) {
       return policies.keySet().contains(policy);
     }

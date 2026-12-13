@@ -201,13 +201,14 @@ collect_date_pairs() {
         patient=${cd_patient[$cd_id]}
         [ -n "${TRANSFERRED[$patient]:-}" ] || continue
 
-        examined["$patient"]=$(( ${examined[$patient]:-0} + 1 ))
-        [ "${examined[$patient]}" -le "$PER_PATIENT_LIMIT" ] || continue
-
         pid=${PATIENT_PID[$patient]}
         rd_id=$(rd_resource_id "${PATIENT_SALT[$patient]}" "$pid" "$res_type" "$cd_id")
-        # A resource without counterpart did not match any deidentifier profile.
+        # A resource without counterpart matched no deidentifier profile, or consent did not
+        # cover it. Only transferred resources count toward the limit.
         [ -n "${rd_patient[$rd_id]:-}" ] || continue
+
+        examined["$patient"]=$(( ${examined[$patient]:-0} + 1 ))
+        [ "${examined[$patient]}" -le "$PER_PATIENT_LIMIT" ] || continue
 
         for field in "${fields[@]}"; do
             [ "${cd_date["$cd_id/$field"]}" != "-" ] || continue

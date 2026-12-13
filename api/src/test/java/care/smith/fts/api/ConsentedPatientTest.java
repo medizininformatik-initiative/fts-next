@@ -220,6 +220,118 @@ class ConsentedPatientTest {
     assertThat(patient.maxConsentedPeriod()).contains(period);
   }
 
+  private static ConsentedPatient.ConsentedPolicies policiesOf(String policy, Period... periods) {
+    var policies = new ConsentedPatient.ConsentedPolicies();
+    for (var period : periods) {
+      policies.put(policy, period);
+    }
+    return policies;
+  }
+
+  @Test
+  void coversIntervalInsideConsentedPeriod() {
+    var policies = policiesOf("a", Period.parse("2020-01-01", "2020-12-31"));
+
+    assertThat(policies.covers(Period.parse("2020-03-01", "2020-03-02"))).isTrue();
+  }
+
+  @Test
+  void coversIsFalseForIntervalStartingBeforeConsentedPeriod() {
+    var policies = policiesOf("a", Period.parse("2020-01-01", "2020-12-31"));
+
+    assertThat(policies.covers(Period.parse("2019-12-31", "2020-03-01"))).isFalse();
+  }
+
+  @Test
+  void coversIsFalseForIntervalEndingAfterConsentedPeriod() {
+    var policies = policiesOf("a", Period.parse("2020-01-01", "2020-12-31"));
+
+    assertThat(policies.covers(Period.parse("2020-03-01", "2021-01-01"))).isFalse();
+  }
+
+  @Test
+  void coversIncludesTheBoundsOfTheConsentedPeriod() {
+    var period = Period.parse("2020-01-01T00:00:00+00:00", "2020-12-31T00:00:00+00:00");
+    var policies = policiesOf("a", period);
+
+    assertThat(policies.covers(period)).isTrue();
+  }
+
+  @Test
+  void coversComparesInstantsAcrossZones() {
+    var policies =
+        policiesOf("a", Period.parse("2020-01-01T00:00:00+00:00", "2020-01-02T00:00:00+00:00"));
+
+    assertThat(
+            policies.covers(Period.parse("2020-01-01T01:00:00+01:00", "2020-01-02T01:00:00+01:00")))
+        .isTrue();
+  }
+
+  @Test
+  void coversIsFalseForOpenEndedIntervalAndBoundedConsent() {
+    var policies = policiesOf("a", Period.parse("2020-01-01", "2020-12-31"));
+
+    assertThat(policies.covers(Period.parseOpenEnded("2020-03-01"))).isFalse();
+  }
+
+  @Test
+  void coversIsTrueForOpenEndedIntervalAndOpenEndedConsent() {
+    var policies = policiesOf("a", Period.parseOpenEnded("2020-01-01"));
+
+    assertThat(policies.covers(Period.parseOpenEnded("2020-03-01"))).isTrue();
+  }
+
+  @Test
+  void coversIsFalseForOpenEndedIntervalStartingBeforeOpenEndedConsent() {
+    var policies = policiesOf("a", Period.parseOpenEnded("2020-01-01"));
+
+    assertThat(policies.covers(Period.parseOpenEnded("2019-03-01"))).isFalse();
+  }
+
+  @Test
+  void coversIsTrueForBoundedIntervalAndOpenEndedConsent() {
+    var policies = policiesOf("a", Period.parseOpenEnded("2020-01-01"));
+
+    assertThat(policies.covers(Period.parse("2030-03-01", "2030-03-02"))).isTrue();
+  }
+
+  @Test
+  void coversRequiresEveryPolicy() {
+    var policies = policiesOf("a", Period.parse("2020-01-01", "2020-12-31"));
+    policies.put("b", Period.parse("2020-06-01", "2020-12-31"));
+
+    assertThat(policies.covers(Period.parse("2020-07-01", "2020-07-02"))).isTrue();
+    assertThat(policies.covers(Period.parse("2020-03-01", "2020-03-02"))).isFalse();
+  }
+
+  @Test
+  void coversIsTrueIfAnyPeriodOfAPolicyContainsTheInterval() {
+    var policies =
+        policiesOf(
+            "a",
+            Period.parse("2020-01-01", "2020-01-31"),
+            Period.parse("2020-06-01", "2020-06-30"));
+
+    assertThat(policies.covers(Period.parse("2020-06-10", "2020-06-11"))).isTrue();
+  }
+
+  @Test
+  void coversDoesNotMergeAdjacentPeriods() {
+    var policies =
+        policiesOf(
+            "a",
+            Period.parse("2020-01-01", "2020-01-31"),
+            Period.parse("2020-02-01", "2020-02-29"));
+
+    assertThat(policies.covers(Period.parse("2020-01-31", "2020-02-01"))).isFalse();
+  }
+
+  @Test
+  void coversIsFalseWithoutPolicies() {
+    assertThat(new ConsentedPatient.ConsentedPolicies().covers(Period.parse("2020", "2020")))
+        .isFalse();
+  }
+
   @Test
   void deAndSerializationUsingObjectMapper() throws JacksonException {
     ConsentedPatient.ConsentedPolicies consentedPolicies = new ConsentedPatient.ConsentedPolicies();

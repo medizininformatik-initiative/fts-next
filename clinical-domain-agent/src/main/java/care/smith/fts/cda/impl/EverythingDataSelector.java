@@ -7,6 +7,7 @@ import static java.util.Optional.ofNullable;
 import care.smith.fts.api.ConsentedPatient;
 import care.smith.fts.api.ConsentedPatientBundle;
 import care.smith.fts.api.cda.DataSelector;
+import care.smith.fts.cda.impl.consent.ConsentedPeriodFilter;
 import care.smith.fts.cda.services.PatientIdResolver;
 import care.smith.fts.util.RetryStrategy;
 import java.net.URI;
@@ -37,6 +38,7 @@ public class EverythingDataSelector implements DataSelector {
   private final PatientIdResolver pidResolver;
   private final RetryStrategy retryStrategy;
   private final int pageSize;
+  private final ConsentedPeriodFilter consentedPeriodFilter = new ConsentedPeriodFilter();
 
   public EverythingDataSelector(
       Config common,
@@ -57,6 +59,7 @@ public class EverythingDataSelector implements DataSelector {
         .resolve(patient)
         .doOnNext(fhirId -> log.trace(RESOLVED_MSG, patient.identifier(), fhirId.getIdPart()))
         .flatMapMany(fhirId -> fetchEverything(patient, fhirId))
+        .transform(pages -> restrictToConsent(pages, patient))
         .map(b -> new ConsentedPatientBundle(b, patient))
         .doOnComplete(() -> log.trace("select for patient {} completed", patient.identifier()));
   }
@@ -68,6 +71,14 @@ public class EverythingDataSelector implements DataSelector {
     return fetchBundle("/Patient/{id}/$everything", uriBuilder)
         .doOnError(e -> log.error("Unable to fetch patient data from HDS: {}", e.getMessage()))
         .expand(this::fetchNextPage);
+  }
+
+  private Flux<Bundle> restrictToConsent(Flux<Bundle> pages, ConsentedPatient patient) {
+    return common.ignoreConsent()
+        ? pages
+        : pages
+            .map(page -> consentedPeriodFilter.keepConsented(page, patient.consentedPolicies()))
+            .filter(page -> !page.getEntry().isEmpty());
   }
 
   private Mono<Bundle> fetchBundle(String uri, Function<UriBuilder, URI> builder) {
