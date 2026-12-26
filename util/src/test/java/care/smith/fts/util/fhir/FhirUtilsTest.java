@@ -3,6 +3,7 @@ package care.smith.fts.util.fhir;
 import static care.smith.fts.util.fhir.FhirUtils.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hl7.fhir.r4.model.Bundle.BundleType.COLLECTION;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.ByteArrayInputStream;
 import java.util.List;
@@ -17,6 +18,9 @@ import org.hl7.fhir.r4.model.Observation;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.Resource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class FhirUtilsTest {
 
@@ -168,5 +172,23 @@ class FhirUtilsTest {
     var bundle = Stream.of(new Patient(), new Patient()).collect(toBundle());
 
     assertThat(bundle.hasTotal()).isFalse();
+  }
+
+  @ParameterizedTest
+  @MethodSource("escapedSearchParameterValues")
+  void escapesSearchParameterValue(String value, String expected) {
+    assertThat(escapeSearchParameterValue(value)).isEqualTo(expected);
+  }
+
+  private static Stream<Arguments> escapedSearchParameterValues() {
+    return Stream.of(
+        arguments("patient-identifier-1", "patient-identifier-1"),
+        arguments("a,b", "a\\,b"),
+        arguments("a|b", "a\\|b"),
+        arguments("a$b", "a\\$b"),
+        arguments("a\\b", "a\\\\b"),
+        arguments("a{b}c", "a{b}c"),
+        arguments("a,b|c$d\\e{f}g", "a\\,b\\|c\\$d\\\\e{f}g"),
+        arguments("\\,|$", "\\\\\\,\\|\\$"));
   }
 }
