@@ -1,6 +1,7 @@
 package care.smith.fts.cda.services;
 
 import static care.smith.fts.util.MediaTypes.APPLICATION_FHIR_JSON;
+import static care.smith.fts.util.fhir.FhirUtils.escapeSearchParameterValue;
 import static com.google.common.base.Strings.emptyToNull;
 import static java.util.Objects.requireNonNull;
 
@@ -9,6 +10,7 @@ import care.smith.fts.util.RetryStrategy;
 import care.smith.fts.util.error.TransferProcessException;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.instance.model.api.IIdType;
@@ -73,9 +75,13 @@ public class FhirResolveService implements PatientIdResolver {
   }
 
   private URI buildUri(ConsentedPatient patient, UriBuilder uri) {
-    var identifierParam = patient.patientIdentifierSystem() + "|" + patient.identifier();
+    var identifierParam =
+        escapeSearchParameterValue(patient.patientIdentifierSystem())
+            + "|"
+            + escapeSearchParameterValue(patient.identifier());
     log.trace("buildUri: identifier={}", identifierParam);
-    return uri.queryParam("identifier", identifierParam).build();
+    return uri.queryParam("identifier", "{identifier}")
+        .build(Map.of("identifier", identifierParam));
   }
 
   private void checkSinglePatient(Bundle patients, String patientIdentifier) {

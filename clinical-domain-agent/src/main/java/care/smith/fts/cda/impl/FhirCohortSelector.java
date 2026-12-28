@@ -2,6 +2,7 @@ package care.smith.fts.cda.impl;
 
 import static care.smith.fts.cda.impl.PatientPage.referencedPatientId;
 import static care.smith.fts.util.MediaTypes.APPLICATION_FHIR_JSON;
+import static care.smith.fts.util.fhir.FhirUtils.escapeSearchParameterValue;
 import static care.smith.fts.util.fhir.FhirUtils.typedResourceStream;
 import static care.smith.fts.util.fhir.LenientFhirReader.readLenient;
 import static java.time.Duration.ofSeconds;
@@ -22,6 +23,7 @@ import care.smith.fts.util.error.TransferProcessException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.hl7.fhir.r4.model.Bundle;
@@ -110,12 +112,12 @@ class FhirCohortSelector implements CohortSelector {
 
   private URI buildPatientSearchQuery(UriBuilder builder, List<String> identifiers) {
     builder.pathSegment("Patient");
-    if (identifiers.isEmpty()) {
-      builder.queryParam("_has:Consent:patient:status", "active");
-    } else {
-      builder.queryParam("identifier", identifierQuery(identifiers));
-    }
-    var uri = builder.build();
+    var uri =
+        identifiers.isEmpty()
+            ? builder.queryParam("_has:Consent:patient:status", "active").build()
+            : builder
+                .queryParam("identifier", "{identifier}")
+                .build(Map.of("identifier", identifierQuery(identifiers)));
     log.trace("buildPatientSearchQuery: {}", uri);
     return uri;
   }
@@ -142,16 +144,17 @@ class FhirCohortSelector implements CohortSelector {
     var uri =
         builder
             .pathSegment("Consent")
-            .queryParam("patient.identifier", identifierQuery(identifiers))
+            .queryParam("patient.identifier", "{identifier}")
             .queryParam("_include", "Consent:patient")
-            .build();
+            .build(Map.of("identifier", identifierQuery(identifiers)));
     log.trace("buildConsentSearchQuery: {}", uri);
     return uri;
   }
 
   private String identifierQuery(List<String> identifiers) {
+    var system = escapeSearchParameterValue(config.patientIdentifierSystem());
     return identifiers.stream()
-        .map(identifier -> config.patientIdentifierSystem() + "|" + identifier)
+        .map(identifier -> system + "|" + escapeSearchParameterValue(identifier))
         .collect(joining(","));
   }
 

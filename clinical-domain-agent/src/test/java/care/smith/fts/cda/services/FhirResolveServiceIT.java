@@ -179,6 +179,31 @@ class FhirResolveServiceIT extends AbstractConnectionScenarioIT {
             .withQueryParam("identifier", equalTo(patientSystem + "|patient-456")));
   }
 
+  @Test
+  void escapesSpecialCharactersInIdentifier() throws Exception {
+    var patientSystem = "https://patient.example.com/pid";
+    var patient = new ConsentedPatient("a,b|c$d\\e{f}g", patientSystem);
+    var escapedIdentifier = patientSystem + "|a\\,b\\|c\\$d\\\\e{f}g";
+
+    try (var inStream = getClass().getResourceAsStream("search-1.json")) {
+      var bundle = requireNonNull(inStream).readAllBytes();
+      var response = fhirResponse(new String(bundle, UTF_8));
+      wireMock.register(
+          get(urlPathEqualTo("/Patient"))
+              .withQueryParam("identifier", equalTo(escapedIdentifier))
+              .withHeader(ACCEPT, equalTo(APPLICATION_FHIR_JSON))
+              .willReturn(response));
+    }
+
+    create(service.resolve(patient))
+        .assertNext(pid -> assertThat(pid.getIdPart()).isEqualTo(PATIENT_IDENTIFIER))
+        .verifyComplete();
+
+    wireMock.verify(
+        getRequestedFor(urlPathEqualTo("/Patient"))
+            .withQueryParam("identifier", equalTo(escapedIdentifier)));
+  }
+
   @AfterEach
   void tearDown() {
     wireMock.resetMappings();

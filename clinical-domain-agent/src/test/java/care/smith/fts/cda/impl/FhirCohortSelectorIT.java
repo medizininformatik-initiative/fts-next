@@ -71,6 +71,9 @@ class FhirCohortSelectorIT {
 
   private static final Set<String> POLICIES = Set.of("MDAT_erheben");
 
+  private static final List<String> SPECIAL_IDENTIFIERS =
+      List.of("a,b", "a|b", "a$b", "a\\b", "a{b}c", "patient-identifier-normal");
+
   private static final String PID_SYSTEM =
       "https://ths-greifswald.de/fhir/gics/identifiers/Pseudonym";
   private static final String POLICY_SYSTEM =
@@ -109,9 +112,13 @@ class FhirCohortSelectorIT {
   }
 
   private static MappingBuilder fetchListRequest(String... pids) {
-    var pidList = Stream.of(pids).map(pid -> PID_SYSTEM + "|" + pid).collect(joining(","));
+    return fetchListRequestForQuery(
+        Stream.of(pids).map(pid -> PID_SYSTEM + "|" + pid).collect(joining(",")));
+  }
+
+  private static MappingBuilder fetchListRequestForQuery(String identifierQuery) {
     return get(urlPathEqualTo("/Patient"))
-        .withQueryParam("identifier", equalTo(pidList))
+        .withQueryParam("identifier", equalTo(identifierQuery))
         .withQueryParam("_revinclude", absent())
         .withHeader(ACCEPT, equalTo(APPLICATION_FHIR_JSON));
   }
@@ -131,12 +138,27 @@ class FhirCohortSelectorIT {
   }
 
   private static MappingBuilder consentRequest(String... pids) {
-    var pidList = Stream.of(pids).map(pid -> PID_SYSTEM + "|" + pid).collect(joining(","));
+    return consentRequestForQuery(
+        Stream.of(pids).map(pid -> PID_SYSTEM + "|" + pid).collect(joining(",")));
+  }
+
+  private static MappingBuilder consentRequestForQuery(String identifierQuery) {
     return get(urlPathEqualTo("/Consent"))
-        .withQueryParam("patient.identifier", equalTo(pidList))
+        .withQueryParam("patient.identifier", equalTo(identifierQuery))
         .withQueryParam("_include", equalTo("Consent:patient"))
         .withQueryParam("status", absent())
         .withHeader(ACCEPT, equalTo(APPLICATION_FHIR_JSON));
+  }
+
+  private static String escapedSpecialIdentifierQuery() {
+    return String.join(
+        ",",
+        PID_SYSTEM + "|a\\,b",
+        PID_SYSTEM + "|a\\|b",
+        PID_SYSTEM + "|a\\$b",
+        PID_SYSTEM + "|a\\\\b",
+        PID_SYSTEM + "|a{b}c",
+        PID_SYSTEM + "|patient-identifier-normal");
   }
 
   /**
@@ -860,6 +882,43 @@ class FhirCohortSelectorIT {
     create(cohortSelector.selectCohort(List.of())).expectNextCount(2).verifyComplete();
   }
 
+  @Test
+  void requestedIdentifiersAreEscapedInPatientSearch() {
+    wireMock.register(
+        fetchListRequestForQuery(escapedSpecialIdentifierQuery())
+            .willReturn(fhirResponse(Stream.<Resource>of().collect(toBundle()))));
+
+    create(cohortSelector.selectCohort(SPECIAL_IDENTIFIERS)).verifyComplete();
+  }
+
+  @Test
+  void identifiersOfPatientPageAreEscapedInConsentSearch() {
+    var page =
+        range(0, SPECIAL_IDENTIFIERS.size())
+            .boxed()
+            .flatMap(i ->
+                Stream.<Resource>of(
+                    patientWithIdentifier("p" + i, SPECIAL_IDENTIFIERS.get(i)),
+                    consentFor("p" + i, "MDAT_erheben")))
+            .collect(toBundle());
+    wireMock.register(
+        fetchAllRequest()
+            .willReturn(
+                fhirResponse(typedResourceStream(page, Patient.class).collect(toBundle()))));
+    wireMock.register(
+        consentRequestForQuery(escapedSpecialIdentifierQuery())
+            .willReturn(
+                fhirResponse(typedResourceStream(page, Consent.class).collect(toBundle()))));
+
+    create(cohortSelector.selectCohort(List.of()).collectList())
+        .assertNext(entries ->
+            assertThat(entries)
+                .filteredOn(Consented.class::isInstance)
+                .extracting(CohortEntry::identifier)
+                .containsExactlyInAnyOrderElementsOf(SPECIAL_IDENTIFIERS))
+        .verifyComplete();
+  }
+
   /**
    * We encode manually here as it was not clear from the docs and issues if <code>
    * wiremock.withQueryParam()</code> really encodes values. Here we make sure that our
@@ -868,7 +927,9 @@ class FhirCohortSelectorIT {
   @Test
   void testUrlEncoding() {
     var bundle = cohortGenerator.generate();
-    var query = "?identifier=" + PID_SYSTEM + "%7Cpatient-identifier-134622";
+    var query =
+        "?identifier=https%3A%2F%2Fths-greifswald.de%2Ffhir%2Fgics%2Fidentifiers%2FPseudonym"
+            + "%7Cpatient-identifier-134622";
     registerPage(
         get(urlEqualTo("/Patient" + query))
             .withHeader(ACCEPT, equalTo(MockServerUtil.APPLICATION_FHIR_JSON)),
@@ -891,10 +952,13 @@ class FhirCohortSelectorIT {
   }
 
   private static Patient patient(String id) {
+    return patientWithIdentifier(id, "patient-identifier-" + id);
+  }
+
+  private static Patient patientWithIdentifier(String id, String identifierValue) {
     return (Patient)
         new Patient()
-            .addIdentifier(
-                new Identifier().setSystem(PID_SYSTEM).setValue("patient-identifier-" + id))
+            .addIdentifier(new Identifier().setSystem(PID_SYSTEM).setValue(identifierValue))
             .setId("patient-" + id);
   }
 

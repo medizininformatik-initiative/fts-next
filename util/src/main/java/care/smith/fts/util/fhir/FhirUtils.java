@@ -73,6 +73,22 @@ public interface FhirUtils {
     return collectingAndThen(toBundle(), bundle -> bundle.setType(type));
   }
 
+  /**
+   * Escapes the FHIR search syntax characters {@code ,}, {@code |}, {@code $} and {@code \} with a
+   * backslash, so a value is searched literally. URL encoding is applied separately when building
+   * the request URI.
+   */
+  static String escapeSearchParameterValue(String value) {
+    var escaped = new StringBuilder(value.length());
+    for (var c : value.toCharArray()) {
+      if (c == '\\' || c == ',' || c == '|' || c == '$') {
+        escaped.append('\\');
+      }
+      escaped.append(c);
+    }
+    return escaped.toString();
+  }
+
   private static Bundle bundleOf(List<Resource> resources) {
     var entries =
         resources.stream().map(r -> new Bundle.BundleEntryComponent().setResource(r)).toList();
