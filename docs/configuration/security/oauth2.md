@@ -13,6 +13,6 @@ oauth2:
 
 ### `issuer` <Badge type="warning" text="Since 5.1" />
 
-* **Desciption**: URL of the authorization server
+* **Description**: URL of the authorization server
 * **Type**: URL
 * **Example**: `http://localhost:8080/realms/fts`
