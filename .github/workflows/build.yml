@@ -378,8 +378,8 @@ jobs:
       if: matrix.needs_data
       env:
         # renovate: datasource=github-release-attachments depName=samply/blazectl
-        BLAZECTL_VERSION: v1.7.0
-        BLAZECTL_CHECKSUM: b566ab09e1e32e970f1f1fc8a89dd6fa7bdb4973c7ba14af154a3096e510e12c
+        BLAZECTL_VERSION: v1.9.0
+        BLAZECTL_CHECKSUM: d6286dbadb99df4defc68396cd0ff5ddfc85d6560c94cc41c48bcde25bc57b77
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: install-blazectl.sh
 
